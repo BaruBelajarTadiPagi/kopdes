@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AnggotaKeluarga;
 use App\Models\KartuKeluarga;
 use App\Models\Kopdes;
+use App\Services\MistrapService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
@@ -20,13 +21,38 @@ class KartuKeluargaController extends Controller
         }
 
         $kartuKeluargas = $query->paginate(10);
+
         return view('kartu-keluarga.index', compact('kartuKeluargas'));
     }
 
     public function create()
     {
         $kopdesList = Kopdes::orderBy('name')->get();
+
         return view('kartu-keluarga.create', compact('kopdesList'));
+    }
+
+    /**
+     * Scan a photo of a Kartu Keluarga document and extract data via the AI vision model.
+     */
+    public function scanFoto(Request $request, MistrapService $mistrap)
+    {
+        $request->validate([
+            'photo' => 'required|image|mimes:jpeg,png,jpg,webp|max:5120',
+        ]);
+
+        try {
+            $data = $mistrap->extractKartuKeluarga($request->file('photo'));
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => 'Gagal mengekstrak data dari foto: '.$e->getMessage(),
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => 'Data berhasil diekstrak dari foto.',
+            'data' => $data,
+        ]);
     }
 
     public function store(Request $request)
@@ -47,15 +73,15 @@ class KartuKeluargaController extends Controller
         ]);
 
         $kopdesId = $user->role === 'admin_kopdes_daerah' ? $user->kopdes_id : $validated['kopdes_id'];
-        if (!$kopdesId) {
+        if (! $kopdesId) {
             return back()->withErrors(['kopdes_id' => 'User belum terhubung ke Kopdes manapun.'])->withInput();
         }
 
         $photoPath = null;
         if ($request->hasFile('photo')) {
             $file = $request->file('photo');
-            $filename = time() . '_' . preg_replace('/[^a-zA-Z0-9._-]/', '_', $file->getClientOriginalName());
-            $photoPath = $file->storeAs('kk/' . $validated['nomor_kk'], $filename, 'public');
+            $filename = time().'_'.preg_replace('/[^a-zA-Z0-9._-]/', '_', $file->getClientOriginalName());
+            $photoPath = $file->storeAs('kk/'.$validated['nomor_kk'], $filename, 'public');
         }
 
         $kk = KartuKeluarga::create([
@@ -67,11 +93,11 @@ class KartuKeluargaController extends Controller
         ]);
 
         // Save initial family members if provided
-        if (!empty($validated['anggota_nama'])) {
+        if (! empty($validated['anggota_nama'])) {
             foreach ($validated['anggota_nama'] as $idx => $nama) {
                 $nik = $validated['anggota_nik'][$idx] ?? null;
                 $hubungan = $validated['anggota_hubungan'][$idx] ?? 'Anggota Keluarga';
-                if (!empty($nama) && !empty($nik)) {
+                if (! empty($nama) && ! empty($nik)) {
                     AnggotaKeluarga::create([
                         'kartu_keluarga_id' => $kk->id,
                         'nik' => $nik,
@@ -88,6 +114,7 @@ class KartuKeluargaController extends Controller
     public function show(KartuKeluarga $kartuKeluarga)
     {
         $kartuKeluarga->load(['kopdes', 'anggotaKeluargas']);
+
         return view('kartu-keluarga.show', compact('kartuKeluarga'));
     }
 
@@ -110,6 +137,7 @@ class KartuKeluargaController extends Controller
             abort(404);
         }
         $anggota->delete();
+
         return back()->with('success', 'Anggota keluarga berhasil dihapus.');
     }
 
@@ -119,6 +147,7 @@ class KartuKeluargaController extends Controller
             Storage::disk('public')->delete($kartuKeluarga->photo_path);
         }
         $kartuKeluarga->delete();
+
         return redirect()->route('kartu-keluarga.index')->with('success', 'Kartu Keluarga berhasil dihapus.');
     }
 }
