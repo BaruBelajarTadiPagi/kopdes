@@ -26,6 +26,7 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::middleware('role:developer,admin_pusat,admin_kopdes_daerah')->group(function () {
+        Route::post('kartu-keluarga/scan-foto', [KartuKeluargaController::class, 'scanFoto'])->name('kartu-keluarga.scan-foto');
         Route::resource('kartu-keluarga', KartuKeluargaController::class)->except(['edit', 'update']);
         Route::post('kartu-keluarga/{kartuKeluarga}/anggota', [KartuKeluargaController::class, 'storeAnggota'])->name('kartu-keluarga.anggota.store');
         Route::delete('kartu-keluarga/{kartuKeluarga}/anggota/{anggota}', [KartuKeluargaController::class, 'destroyAnggota'])->name('kartu-keluarga.anggota.destroy');

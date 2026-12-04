@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+    'mistrap' => [
+        'base_url' => env('MISTRAP_BASE_URL', 'https://api.mistral.ai/v1'),
+        'api_key' => env('MISTRAP_API_KEY'),
+        'model' => env('MISTRAP_MODEL', 'pixtral-12b-2409'),
+        'timeout' => (int) env('MISTRAP_TIMEOUT', 120),
+    ],
+
 ];
